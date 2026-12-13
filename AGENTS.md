@@ -49,6 +49,11 @@ Before changing the config schema, target naming, or output format: callers driv
 - **`.gitattributes` forces LF on every file, on purpose.** `git_relay.py` is executable and carries a shebang, so a CRLF checkout makes it fail with "bad interpreter" on Linux and WSL; the file's own comment gives the second reason.
 - **The test suite is far slower on Windows than on Linux** because of NTFS plus Defender. Both platforms are expected to pass; develop on whichever is convenient and check the other before releasing.
 
+## Releasing
+
+- **git-relay ships as GitHub releases only, never on PyPI.** PyPI refuses the name as too close to the unrelated `gitrelay` (its comparison ignores separators), so publishing would mean a different package name, and a single-file tool with no dependencies, whose one consumer runs the checkout with `uv run --project`, gains nothing from it. Install docs stay `uv tool install git+https://...`; do not propose PyPI or trusted publishing.
+- **`main` takes changes only through a pull request with green CI**: the ruleset's admin bypass is in `pull_request` mode, so never plan a direct push to `main`.
+
 ## Style
 
 Comments explain *why*, especially where the code looks over-careful: nearly every guard exists because its failure was reproduced first. When adding one, reproduce the failure in a test before writing the fix, and name in the comment the failure that was reproduced. Do not shorten or delete one of those comments: they are the reason the guards survive refactors, so this repo is a deliberate exception to any comment-volume rule an agent brings with it.
