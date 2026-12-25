@@ -20,9 +20,7 @@ classifiers = [
     "Topic :: Software Development :: Version Control :: Git",
     "Topic :: System :: Systems Administration",
 ]
-# No runtime dependencies on purpose: the tool orchestrates the `git` and `ssh` that
-# are already on the machine, and everything else it needs (tomllib, argparse) is in
-# the standard library. That is what lets it run anywhere git runs, Windows included.
+# No runtime dependencies on purpose: the tool orchestrates the `git` and `ssh` that are already on the machine, and everything else it needs (tomllib, argparse) is in the standard library. That is what lets it run anywhere git runs, Windows included.
 dependencies = []
 
 [project.scripts]

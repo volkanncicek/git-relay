@@ -1,5 +1,4 @@
-# Targets live in ~/.config/git-relay/, never here. Kept as a backstop for anyone
-# pointing GIT_RELAY_CONFIG_DIR at a checkout.
+# Targets live in ~/.config/git-relay/, never here. Kept as a backstop for anyone pointing GIT_RELAY_CONFIG_DIR at a checkout.
 .env
 .git-credentials
 
