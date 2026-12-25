@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - **New commits on the host and on origin at the same time no longer strand the host.** The host's commits were rebased onto origin and pushed there, and then the push to the host was refused as a non-fast-forward, on that run and on every later one. The host's branch is now replaced, with `--force-with-lease` on the exact commit the run fetched, so a commit made on the host in the meantime still refuses the push. The host's rebased commits get new hashes there.
 - **A resolved conflict is not asked again.** After a conflict between the host and origin, the next run stopped on the same conflict.
+- **`--dry-run` no longer fails when both sides have new commits.** It tried to push the clone as it stood, without the rebase a real run does first, and reported the refusal as an error.
+- **An unreachable host is reported as one.** A failed SSH connection during the settings check was reported as a missing `receive.denyCurrentBranch`.
+- **A config value of the wrong type names its key** instead of ending the run in a traceback.
 - **A config file that is not valid UTF-8 is reported as invalid TOML** instead of ending the run in a traceback.
 
 ## [0.1.1] - 2026-10-22
