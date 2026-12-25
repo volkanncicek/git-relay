@@ -308,9 +308,10 @@ def test_divergent_sides_both_survive(world):
 def _commit_on_origin(world, tmp_path, name: str, text: str = "x") -> None:
     other = tmp_path / "other"
     subprocess.run(["git", "clone", "-q", str(world.origin), str(other)], check=True)
-    run(other, "config", "user.name", "Other")
-    run(other, "config", "user.email", "other@example.com")
-    commit(other, name, text)
+    (other / name).write_text(text, encoding="utf-8")
+    run(other, "add", name)
+    # A subject of its own: every commit here has one author and, on a fast machine, one timestamp, so with the host's subject too it would pass for the host's commit.
+    run(other, "commit", "-m", f"origin adds {name}")
     run(other, "push", "-q", "origin", "HEAD:master")
 
 

@@ -276,7 +276,7 @@ def commits_between(repo: Path, base: str, tip: str) -> list[str]:
 def already_taken_in(repo: Path, tip: str, taken_ref: str) -> bool:
     """Whether HEAD already carries the host's commits under new hashes.
 
-    True after a conflict with origin: the run took the host's commits in, stopped, and the user finished the rebase, but the host still holds the originals. Rebasing onto those again would stop on the conflict that was just resolved. Neither test is enough alone. The remembered tip does not notice a reset that threw the commits away since, and author, date and subject, which a rebase keeps even through a resolution, do not notice an amend on the host. Each gap was reproduced in a test, because a wrong yes here lets the push destroy the host's only copy.
+    True after a conflict with origin: the run took the host's commits in, stopped, and the user finished the rebase, but the host still holds the originals. Rebasing onto those again would stop on the conflict that was just resolved. Neither test is enough alone. The remembered tip does not notice a reset that threw the commits away since, and author, date and subject, which a rebase keeps even through a resolution, do not notice an amend on the host. Each gap was reproduced in a test, because a wrong yes here lets the push replace a commit that is not in HEAD. What remains is an unrelated commit with the same author, second and subject; even then the remembered ref still holds the host's original.
     """
     if git(repo, "rev-parse", "--verify", "--quiet", taken_ref, check=False) != tip:
         return False
