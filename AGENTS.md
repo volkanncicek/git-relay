@@ -35,6 +35,8 @@ Before changing the config schema, target naming, or output format: callers driv
 
 **Never trust `git push --dry-run` for reachability.** It reports success against a host whose `receive.denyCurrentBranch` would refuse the real push. That is why `_check_update_instead` reads the setting over SSH instead of inferring it. A dry run that passes where a real run fails is the one behaviour this tool must not have.
 
+**Never push to the host without the lease on the fetched tip.** When both sides moved, the host's branch has to be replaced rather than fast-forwarded. `--force-with-lease` names the exact commit this run fetched and took in; a bare `--force`, or a lease without the expected value, destroys whatever was committed on the host in between.
+
 **Never sync `.git/` with rsync.** It is the obvious way to build this and it is the wrong one. `rsync --delete` in the remote-to-local direction deletes uncommitted workstation files silently and copies the host's `.git` over the workstation's; both are reproducible in a minute with two throwaway repos. Git moving its own refs is what keeps that category out. If file-level mirroring is genuinely needed, that is a separate tool, not a flag here.
 
 **Two SSH keys, never one.** `remote.ssh_key` authenticates to the host, `local.git_ssh_key` to origin. Collapsing them is how a host that must not reach origin ends up able to push to it.

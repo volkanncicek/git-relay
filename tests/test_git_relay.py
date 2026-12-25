@@ -305,6 +305,86 @@ def test_divergent_sides_both_survive(world):
     assert "h.txt" in tree and "w.txt" in tree
 
 
+def _commit_on_origin(world, tmp_path, name: str, text: str = "x") -> None:
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(world.origin), str(other)], check=True)
+    run(other, "config", "user.name", "Other")
+    run(other, "config", "user.email", "other@example.com")
+    commit(other, name, text)
+    run(other, "push", "-q", "origin", "HEAD:master")
+
+
+def _tips(world) -> set[str]:
+    return {run(r, "rev-parse", "master") for r in (world.ws, world.host, world.origin)}
+
+
+def test_host_and_origin_both_ahead_converge(world, tmp_path):
+    """Rebasing the host's commit onto origin gives it a new hash, so the host's own branch no longer fast-forwards. A plain push was refused after origin had already been updated, and every later run was refused the same way."""
+    commit(world.host, "h.txt")
+    _commit_on_origin(world, tmp_path, "o.txt")
+    git_relay.sync(world.target, dry_run=False)
+    assert len(_tips(world)) == 1
+    assert (world.host / "h.txt").exists() and (world.host / "o.txt").exists()
+    assert run(world.host, "status", "--porcelain") == ""
+
+
+def test_a_host_commit_made_during_the_run_is_not_overwritten(
+    world, tmp_path, monkeypatch
+):
+    """The push to the host may rewrite only the tip this run fetched. A commit that lands there in between has to refuse the push, or it is gone."""
+    commit(world.host, "h.txt")
+    _commit_on_origin(world, tmp_path, "o.txt")
+    real_git = git_relay.git
+
+    def git(repo, *args, **kwargs):
+        if args[:1] == ("push",) and world.target.remote_url in args:
+            commit(world.host, "late.txt")
+        return real_git(repo, *args, **kwargs)
+
+    monkeypatch.setattr(git_relay, "git", git)
+    with pytest.raises(git_relay.Abort):
+        git_relay.sync(world.target, dry_run=False)
+    assert (world.host / "late.txt").exists()
+    assert "add late.txt" in run(world.host, "log", "--format=%s", "master")
+
+
+@pytest.fixture
+def resolved(world, tmp_path):
+    """The host and origin changed the same file, the run stopped on it, and the user resolved it and finished the rebase."""
+    commit(world.host, "same.txt", "host")
+    _commit_on_origin(world, tmp_path, "same.txt", "origin")
+    with pytest.raises(git_relay.Abort):
+        git_relay.sync(world.target, dry_run=False)
+    (world.ws / "same.txt").write_text("resolved", encoding="utf-8")
+    run(world.ws, "add", "same.txt")
+    run(world.ws, "-c", "core.editor=true", "rebase", "--continue")
+    return world
+
+
+def test_a_resolved_conflict_is_not_asked_again(resolved):
+    """The host still holds its commit from before the resolution, so the next run rebased onto it and stopped on the conflict the user had just resolved."""
+    git_relay.sync(resolved.target, dry_run=False)
+    assert len(_tips(resolved)) == 1
+    assert (resolved.host / "same.txt").read_text(encoding="utf-8") == "resolved"
+
+
+def test_a_host_commit_amended_after_the_resolution_is_not_overwritten(resolved):
+    """An amend keeps the author, date and subject, so those alone would pass the new commit off as the one already resolved and the push would destroy it."""
+    (resolved.host / "same.txt").write_text("amended", encoding="utf-8")
+    run(resolved.host, "commit", "-a", "--amend", "--no-edit")
+    with pytest.raises(git_relay.Abort):
+        git_relay.sync(resolved.target, dry_run=False)
+    assert run(resolved.host, "show", "master:same.txt") == "amended"
+
+
+def test_a_host_commit_dropped_from_the_workstation_is_not_overwritten(resolved):
+    """The run remembers which host tip it took in, but a reset on the workstation can throw that commit away again. The memory alone would then let the push delete the only copy left."""
+    run(resolved.ws, "reset", "--hard", "origin/master")
+    with pytest.raises(git_relay.Abort):
+        git_relay.sync(resolved.target, dry_run=False)
+    assert run(resolved.host, "show", "master:same.txt") == "host"
+
+
 def test_host_tracking_ref_follows_origin(world):
     """The host never fetches from origin, so without this its `git status` reports itself ever further ahead of an origin/master frozen at the day it was cloned."""
     commit(world.host, "h.txt")

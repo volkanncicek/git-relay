@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **New commits on the host and on origin at the same time no longer strand the host.** The host's commits were rebased onto origin and pushed there, and then the push to the host was refused as a non-fast-forward, on that run and on every later one. The host's branch is now replaced, with `--force-with-lease` on the exact commit the run fetched, so a commit made on the host in the meantime still refuses the push. The host's rebased commits get new hashes there.
+- **A resolved conflict is not asked again.** After a conflict between the host and origin, the next run stopped on the same conflict.
 - **A config file that is not valid UTF-8 is reported as invalid TOML** instead of ending the run in a traceback.
 
 ## [0.1.1] - 2026-10-22
