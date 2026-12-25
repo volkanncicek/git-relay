@@ -4,44 +4,52 @@ on:
   push:
     tags: ["v*"]
 
-# The default for every job here. `github-release` overrides it below, and a job-level block replaces this one rather than adding to it.
-permissions:
-  contents: read
+# Nothing by default; each job states only what it needs, and a job-level block replaces this one rather than adding to it.
+permissions: {}
+
+env:
+  # `uv run` fails instead of silently re-resolving, so a tag whose lockfile is stale cannot release.
+  UV_LOCKED: "1"
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
-        # setup-uv stopped publishing a moving major tag after v1, so this is the exact release. Dependabot bumps it.
-        uses: astral-sh/setup-uv@v10.4.2
-
-      - name: Install dependencies
-        # `--locked` fails instead of silently re-resolving, so a dependency change committed without its lockfile update cannot pass green.
-        run: uv sync --locked
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # A release builds from nothing a previous run could have left in a cache.
+          enable-cache: false
 
       - name: Check the tag against the version being released
         # A tag that disagrees with pyproject attaches a wheel whose version contradicts the release it sits on.
         run: |
           tagged="${GITHUB_REF_NAME#v}"
-          declared="$(uv run python -c 'import tomllib, pathlib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
+          declared="$(uv version --short)"
           if [ "$tagged" != "$declared" ]; then echo "Tag $GITHUB_REF_NAME does not match the declared version $declared"; exit 1; fi
 
       - name: Verify
         # CI runs on main, not on tags, so without this a tag could release a commit nothing ever checked.
         run: |
-          uv run ruff check .
-          uv run ruff format --check .
+          uv run prek run --all-files --show-diff-on-failure
           uv run ty check
+          uv run pyright
           uv run pytest
 
       - name: Build
-        run: uv build
+        run: uv build --no-sources
 
-      - uses: actions/upload-artifact@v7
+      - name: Smoke-test the built wheel
+        # In an environment holding only the wheel, so a module missing from it fails here rather than for the first user.
+        run: uv run --isolated --no-project --with dist/*.whl git-relay --help
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
@@ -54,9 +62,11 @@ jobs:
       # The only write this workflow performs, and it is confined to this job.
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/

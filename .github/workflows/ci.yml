@@ -5,44 +5,97 @@ on:
     branches: [main]
   pull_request:
 
-# Stated here rather than inherited from a repository setting that can change without touching this file. This workflow runs on `pull_request`, so it executes code from forks; reading the checkout is all it ever needs.
-permissions:
-  contents: read
+# Nothing by default, stated here rather than inherited from a repository setting that can change without touching this file. This workflow runs on `pull_request`, so it executes code from forks; reading the checkout is all any job here ever needs.
+permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a superseded pull-request run is cancelled. Every push to main runs to the end, so each commit there keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every `uv sync` and `uv run` fails instead of silently re-resolving, so a dependency change committed without its lockfile update cannot pass green.
+  UV_LOCKED: "1"
 
 jobs:
+  hooks:
+    # The lint, format and secret checks, from the same .pre-commit-config.yaml the workstation runs. This is the only CI job that runs ruff.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - run: uv run prek run --all-files --show-diff-on-failure
+
   check:
     # Both, because the relay is driven from Windows workstations as often as from Linux ones, and the two fail differently: Windows has the locale code page, msvcrt locking and backslash paths reaching ssh through GIT_SSH_COMMAND, Linux has fcntl locking.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
-        # setup-uv stopped publishing a moving major tag after v1, so this is the exact release. Dependabot bumps it.
-        uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-
-      - name: Install dependencies
-        # `--locked` fails instead of silently re-resolving, so a dependency change committed without its lockfile update cannot pass green.
-        run: uv sync --locked
-
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Format check
-        run: uv run ruff format --check .
+          python-version: "3.11"
 
       - name: Type check
-        run: uv run ty check
+        run: |
+          uv run ty check
+          uv run pyright
 
       - name: Test
         run: uv run pytest
+
+  newest-python:
+    # `check` holds the `requires-python` floor; this catches what a newer interpreter breaks.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.15"
+
+      - run: uv run pytest
+
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Findings fail the job and print in its log; uploading them to code scanning would need security-events: write.
+          advanced-security: false
