@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **`--list` shows where each target relays.** Every line is now `name  user@host:path -> local path` instead of the name alone, so a script that read the whole line as the name has to take its first word. A target whose file cannot be loaded gets `name  ERROR: reason` on its own line and the rest are still listed.
+
+### Fixed
+
+- **A config file that is not valid UTF-8 is reported as invalid TOML** instead of ending the run in a traceback.
+
 ## [0.1.1] - 2026-10-22
 
 ### Changed

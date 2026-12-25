@@ -31,7 +31,7 @@ handled here by `preflight_remote`; see the comment there.
 Usage:
     git-relay <target>              run the sync
     git-relay <target> --dry-run    show what would happen, change nothing
-    git-relay --list                list configured targets
+    git-relay --list                list configured targets and where each one relays
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ def load_target(name: str, explicit: Path | None = None) -> Target:
     try:
         with path.open("rb") as fh:
             data = tomllib.load(fh)
-    except tomllib.TOMLDecodeError as exc:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise Abort(f"{path}: invalid TOML -- {exc}") from exc
 
     target = Target(
@@ -566,7 +566,13 @@ def cmd_list() -> int:
         return 1
     print(f"Targets in {directory}:")
     for name in targets:
-        print(f"  {name}")
+        # One broken file must not hide the targets after it.
+        try:
+            t = load_target(name)
+        except Abort as exc:
+            print(f"  {name}  ERROR: {exc}")
+        else:
+            print(f"  {name}  {t.remote_url} -> {t.local_path.as_posix()}")
     return 0
 
 

@@ -44,7 +44,7 @@ Without it git refuses any push to the branch the host has checked out. With it,
 ```bash
 git-relay <name>              # sync
 git-relay <name> --dry-run    # report what would happen, change nothing
-git-relay --list              # show configured targets
+git-relay --list              # show configured targets and where each one relays
 ```
 
 Each run does:
