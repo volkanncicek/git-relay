@@ -1,10 +1,6 @@
 """Tests for git_relay.
 
-These run against real git repositories in a tmp_path rather than against mocks.
-The behaviour under test is git's, not ours -- `receive.denyCurrentBranch=updateInstead`
-engaging (or not) is the whole safety model, and a mock would only assert that we
-believe what the docs say. Every guard here exists because the failure it prevents was
-reproduced first.
+These run against real git repositories in a tmp_path rather than against mocks. The behaviour under test is git's, not ours -- `receive.denyCurrentBranch=updateInstead` engaging (or not) is the whole safety model, and a mock would only assert that we believe what the docs say. Every guard here exists because the failure it prevents was reproduced first.
 """
 
 from __future__ import annotations
@@ -18,8 +14,7 @@ import pytest
 
 import git_relay
 
-# Captured before the autouse fixture below stubs it out, so the check can still be
-# tested on its own.
+# Captured before the autouse fixture below stubs it out, so the check can still be tested on its own.
 _REAL_UPDATE_INSTEAD_CHECK = git_relay._check_update_instead
 
 
@@ -57,9 +52,7 @@ def commit(repo: Path, name: str, text: str = "x") -> None:
 
 @pytest.fixture
 def world(tmp_path: Path):
-    """origin (bare) <- workstation clone, plus a `host` clone standing in for the
-    isolated machine. Local paths stand in for SSH URLs: git treats them identically
-    for push/fetch/ls-remote, and the SSH layer is not what these tests are about."""
+    """origin (bare) <- workstation clone, plus a `host` clone standing in for the isolated machine. Local paths stand in for SSH URLs: git treats them identically for push/fetch/ls-remote, and the SSH layer is not what these tests are about."""
     origin, seed = tmp_path / "origin", tmp_path / "seed"
     run(tmp_path, "init", "--bare", "-b", "master", str(origin))
     seed.mkdir()
@@ -73,11 +66,7 @@ def world(tmp_path: Path):
     run(tmp_path, "clone", str(origin), str(ws))
     run(host, "config", "receive.denyCurrentBranch", "updateInstead")
 
-    # Identity has to live in each repo's own config, not just in this file's `run`
-    # helper. The code under test shells out to git with the ambient environment, and
-    # a developer whose real identity comes from an includeIf on a path pattern has
-    # none at all under a tmp directory -- which surfaced as `git rebase` failing with
-    # "Committer identity unknown" on Windows while passing on Linux.
+    # Identity has to live in each repo's own config, not just in this file's `run` helper. The code under test shells out to git with the ambient environment, and a developer whose real identity comes from an includeIf on a path pattern has none at all under a tmp directory -- which surfaced as `git rebase` failing with "Committer identity unknown" on Windows while passing on Linux.
     for repo in (host, ws):
         run(repo, "config", "user.name", "t")
         run(repo, "config", "user.email", "t@t")
@@ -109,10 +98,7 @@ _REAL_REMOTE_URL = git_relay.Target.remote_url
 def _local_url(monkeypatch):
     """Point the tool at local directories instead of scp-style URLs.
 
-    git treats a path and an SSH URL identically for push/fetch/ls-remote, so the
-    guards can be exercised for real without a host. The one thing that genuinely
-    needs SSH is the receive.denyCurrentBranch lookup; it is stubbed here and tested
-    on its own below.
+    git treats a path and an SSH URL identically for push/fetch/ls-remote, so the guards can be exercised for real without a host. The one thing that genuinely needs SSH is the receive.denyCurrentBranch lookup; it is stubbed here and tested on its own below.
     """
     monkeypatch.setattr(
         git_relay.Target,
@@ -132,25 +118,21 @@ def test_remote_on_matching_branch_passes(world):
 
 
 def test_remote_detached_head_is_refused(world):
-    """A push to a detached-HEAD host moves the ref and leaves the working tree
-    behind, silently. Reproduced before this guard existed."""
+    """A push to a detached-HEAD host moves the ref and leaves the working tree behind, silently. Reproduced before this guard existed."""
     run(world.host, "checkout", "--detach", "HEAD")
     with pytest.raises(git_relay.Abort, match="detached HEAD"):
         git_relay.preflight_remote(world.target, "master")
 
 
 def test_remote_on_other_branch_is_refused(world):
-    """Same silent drift when the host is on a different branch: updateInstead only
-    engages for the checked-out branch."""
+    """Same silent drift when the host is on a different branch: updateInstead only engages for the checked-out branch."""
     run(world.host, "checkout", "-b", "main")
     with pytest.raises(git_relay.Abort, match="has 'main' checked out"):
         git_relay.preflight_remote(world.target, "master")
 
 
 def test_guard_actually_prevents_the_drift(world):
-    """The guard is only worth having if the unguarded push really does drift.
-    Assert the failure mode itself, so a future git that fixed this makes this test
-    fail loudly rather than leaving a guard nobody can justify."""
+    """The guard is only worth having if the unguarded push really does drift. Assert the failure mode itself, so a future git that fixed this makes this test fail loudly rather than leaving a guard nobody can justify."""
     run(world.host, "checkout", "--detach", "HEAD")
     commit(world.ws, "n.txt")
     before = run(world.host, "rev-parse", "master")
@@ -168,8 +150,7 @@ def test_guard_actually_prevents_the_drift(world):
 def test_update_instead_must_be_set_on_the_host(
     world, monkeypatch, value, should_raise
 ):
-    """`git push --dry-run` reports success even when the host would refuse the real
-    push, so the setting is read directly rather than inferred from a dry run."""
+    """`git push --dry-run` reports success even when the host would refuse the real push, so the setting is read directly rather than inferred from a dry run."""
     monkeypatch.setattr(
         git_relay.subprocess,
         "run",
@@ -183,8 +164,7 @@ def test_update_instead_must_be_set_on_the_host(
 
 
 def test_dry_run_would_have_missed_a_refusing_host(world):
-    """The reason the check above exists, asserted against real git: a host left at
-    the default accepts --dry-run and refuses the real push."""
+    """The reason the check above exists, asserted against real git: a host left at the default accepts --dry-run and refuses the real push."""
     run(world.host, "config", "--unset", "receive.denyCurrentBranch")
     commit(world.ws, "n.txt")
     run(world.ws, "push", "--dry-run", str(world.host), "master")  # no raise
@@ -210,8 +190,7 @@ def test_dirty_local_clone_is_refused(world):
 
 
 def test_untracked_local_file_does_not_block(world):
-    """Untracked files are noise, not a reason to stop -- and unlike the rsync design
-    they are never deleted, so blocking would buy nothing."""
+    """Untracked files are noise, not a reason to stop -- and unlike the rsync design they are never deleted, so blocking would buy nothing."""
     (world.ws / "scratch.txt").write_text("wip", encoding="utf-8")
     assert git_relay.preflight_local(world.target) == "master"
 
@@ -227,28 +206,19 @@ def test_untracked_survives_a_full_sync(world):
 def test_a_conflicting_sync_leaves_the_rebase_in_progress(world):
     """What actually happens when both sides edited the same lines.
 
-    Measured before the guard below was written: `git rebase FETCH_HEAD` exits 1, the
-    tool aborts, and the clone is left in `.git/rebase-merge` with a conflicted index.
-    Nothing is lost -- but the run does not clean up after itself, because unpicking a
-    conflict is the user's call and `--abort` would throw away the host's commits the
-    fetch just brought in.
+    Measured before the guard below was written: `git rebase FETCH_HEAD` exits 1, the tool aborts, and the clone is left in `.git/rebase-merge` with a conflicted index. Nothing is lost -- but the run does not clean up after itself, because unpicking a conflict is the user's call and `--abort` would throw away the host's commits the fetch just brought in.
     """
     (world.host / "a.txt").write_text("host edit", encoding="utf-8")
     run(world.host, "commit", "-am", "host change")
     (world.ws / "a.txt").write_text("ws edit", encoding="utf-8")
     run(world.ws, "commit", "-am", "ws change")
 
-    # Not matched on git's conflict wording: that text is translated, and the code
-    # under test inherits the ambient locale. The state on disk says the same thing
-    # in any language.
+    # Not matched on git's conflict wording: that text is translated, and the code under test inherits the ambient locale. The state on disk says the same thing in any language.
     with pytest.raises(git_relay.Abort):
         git_relay.sync(world.target, dry_run=False)
 
     assert (world.ws / ".git" / "rebase-merge").is_dir(), "expected a paused rebase"
-    # The two signals preflight_local reads are both misleading in this state: the
-    # conflicted file shows up as a tracked modification, and HEAD is detached onto
-    # the commit being replayed. Assert them, so the guard below cannot be mistaken
-    # for defensiveness against a state that does not occur.
+    # The two signals preflight_local reads are both misleading in this state: the conflicted file shows up as a tracked modification, and HEAD is detached onto the commit being replayed. Assert them, so the guard below cannot be mistaken for defensiveness against a state that does not occur.
     assert run(world.ws, "status", "--porcelain", "--untracked-files=no") == "UU a.txt"
     assert run(world.ws, "branch", "--show-current") == ""
 
@@ -256,10 +226,7 @@ def test_a_conflicting_sync_leaves_the_rebase_in_progress(world):
 def test_a_paused_rebase_is_named_rather_than_called_dirty(world):
     """The reason the guard exists.
 
-    Without it the re-run says "commit or discard them first", which is the wrong
-    instruction mid-rebase: committing a file that still holds conflict markers is
-    exactly what a user following that message does. Name the state and the two
-    commands that end it instead.
+    Without it the re-run says "commit or discard them first", which is the wrong instruction mid-rebase: committing a file that still holds conflict markers is exactly what a user following that message does. Name the state and the two commands that end it instead.
     """
     run(world.ws, "checkout", "-b", "side")
     (world.ws / "a.txt").write_text("side edit", encoding="utf-8")
@@ -296,8 +263,7 @@ def test_missing_remote_tracking_ref_is_named(world, tmp_path):
 
 
 def test_origin_head_outranks_the_main_master_guess(world):
-    """A target without [sync] branch syncs whatever origin calls default. A local
-    `main` must not win over it, or the relay pushes a branch origin never chose."""
+    """A target without [sync] branch syncs whatever origin calls default. A local `main` must not win over it, or the relay pushes a branch origin never chose."""
     run(world.ws, "branch", "main")
     assert git_relay.detect_branch(world.ws) == "master"
 
@@ -340,8 +306,7 @@ def test_divergent_sides_both_survive(world):
 
 
 def test_host_tracking_ref_follows_origin(world):
-    """The host never fetches from origin, so without this its `git status` reports
-    itself ever further ahead of an origin/master frozen at the day it was cloned."""
+    """The host never fetches from origin, so without this its `git status` reports itself ever further ahead of an origin/master frozen at the day it was cloned."""
     commit(world.host, "h.txt")
     commit(world.ws, "w.txt")
     git_relay.sync(world.target, dry_run=False)
@@ -352,10 +317,7 @@ def test_host_tracking_ref_follows_origin(world):
 
 
 def test_a_host_left_behind_by_an_interrupted_run_catches_up(world):
-    """A run that dies between the push to origin and the push to the host leaves
-    nothing outgoing for the next one. The host push looks skippable in that state,
-    and skipping it strands the host on old code with every later run agreeing that
-    there is nothing to do."""
+    """A run that dies between the push to origin and the push to the host leaves nothing outgoing for the next one. The host push looks skippable in that state, and skipping it strands the host on old code with every later run agreeing that there is nothing to do."""
     commit(world.ws, "w.txt")
     run(world.ws, "push", "origin", "master")
     assert not (world.host / "w.txt").exists()
@@ -364,10 +326,7 @@ def test_a_host_left_behind_by_an_interrupted_run_catches_up(world):
 
 
 def test_a_non_ascii_commit_message_is_relayed(world):
-    """git writes commit messages as UTF-8, but `text=True` decodes with the locale's
-    code page. On a cp1252 Windows box the 0x8D byte inside this emoji has no mapping,
-    so the subprocess call raised UnicodeDecodeError and the run died with a traceback
-    instead of an Abort."""
+    """git writes commit messages as UTF-8, but `text=True` decodes with the locale's code page. On a cp1252 Windows box the 0x8D byte inside this emoji has no mapping, so the subprocess call raised UnicodeDecodeError and the run died with a traceback instead of an Abort."""
     (world.host / "h.txt").write_text("x", encoding="utf-8")
     run(world.host, "add", "h.txt")
     run(world.host, "commit", "-m", "café 😍")
@@ -416,8 +375,7 @@ def test_missing_required_key_names_the_key(tmp_path, monkeypatch):
 # CLI -- the contract schedulers and wrapper scripts parse
 # --------------------------------------------------------------------------------
 
-# Every line a caller logs or greps has this shape. The timestamp carries no zone and
-# no colour, because a captured log is read by a person or a regex, never a terminal.
+# Every line a caller logs or greps has this shape. The timestamp carries no zone and no colour, because a captured log is read by a person or a regex, never a terminal.
 _LINE = re.compile(
     r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[(INFO|WARN|SUCCESS|ERROR)\] "
 )
@@ -427,8 +385,7 @@ _LINE = re.compile(
 def configured(world, tmp_path, monkeypatch):
     """`world` reached through a real TOML file, so main() runs the path a caller does.
 
-    Paths go in as POSIX strings: a Windows path in a TOML basic string turns its
-    backslashes into escape sequences.
+    Paths go in as POSIX strings: a Windows path in a TOML basic string turns its backslashes into escape sequences.
     """
     cfg = tmp_path / "cfg"
     cfg.mkdir()
@@ -443,14 +400,9 @@ def configured(world, tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_RELAY_CONFIG_DIR", str(cfg))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setenv("TEMP", str(tmp_path))
-    # Decided once at import from whatever stdout pytest had then; pinned so the test
-    # asserts the captured-output contract rather than the terminal it happens to run in.
+    # Decided once at import from whatever stdout pytest had then; pinned so the test asserts the captured-output contract rather than the terminal it happens to run in.
     monkeypatch.setattr(git_relay, "_TTY", False)
-    # `_log` binds its default stream when the module is imported, which under pytest
-    # is the session's own capture object: info() and ok() lines reached neither capsys
-    # nor capfd. Rebinding it to sys.stdout as it is here fails too, because pytest
-    # captures setup and call separately and that object is closed before the test
-    # body runs. Resolving sys.stdout on every write is what reaches capsys.
+    # `_log` binds its default stream when the module is imported, which under pytest is the session's own capture object: info() and ok() lines reached neither capsys nor capfd. Rebinding it to sys.stdout as it is here fails too, because pytest captures setup and call separately and that object is closed before the test body runs. Resolving sys.stdout on every write is what reaches capsys.
     monkeypatch.setattr(git_relay._log, "__defaults__", (_CurrentStdout(),))
     return world
 
@@ -542,9 +494,7 @@ def test_second_run_is_refused_while_the_first_holds_the_lock(monkeypatch, tmp_p
 def test_a_second_process_is_refused_while_the_first_holds_the_lock(
     monkeypatch, tmp_path
 ):
-    """The test above takes both locks in one process, so it cannot see what the lock
-    file is named after. On Windows the name carried the pid, every process locked a
-    file of its own, and two relays for the same target ran at once."""
+    """The test above takes both locks in one process, so it cannot see what the lock file is named after. On Windows the name carried the pid, every process locked a file of its own, and two relays for the same target ran at once."""
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setenv("TEMP", str(tmp_path))
     second = (

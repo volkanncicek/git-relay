@@ -3,30 +3,18 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# Two ways in, both first class. `uv tool install` puts a `git-relay` command on PATH
-# via [project.scripts]; the inline block above lets a fresh clone run ./git_relay.py
-# straight away. The block is not redundant with pyproject.toml despite declaring no
-# dependencies: it is what pins requires-python for the script path, so a box whose
-# `python3` is 3.9 gets the right interpreter downloaded instead of an import error
-# about tomllib, which lands in 3.11.
-"""git-relay: keep a network-isolated host's checkout in step with a git origin,
-using your workstation as the relay.
+# Two ways in, both first class. `uv tool install` puts a `git-relay` command on PATH via [project.scripts]; the inline block above lets a fresh clone run ./git_relay.py straight away. The block is not redundant with pyproject.toml despite declaring no dependencies: it is what pins requires-python for the script path, so a box whose `python3` is 3.9 gets the right interpreter downloaded instead of an import error about tomllib, which lands in 3.11.
+"""git-relay: keep a network-isolated host's checkout in step with a git origin, using your workstation as the relay.
 
     host (no route to origin)  <-->  workstation clone  <-->  origin
 
-The host cannot reach origin, so commits travel through the workstation. Both hops
-are plain git over SSH: nothing is rsynced, and `.git/` is never copied. That is a
-deliberate choice -- copying `.git/` is what makes a sync tool able to destroy work
-(a `--delete` that outruns a push, packed-refs drift, an inherited origin URL), and
-none of those failure modes exist when git moves the refs itself.
+The host cannot reach origin, so commits travel through the workstation. Both hops are plain git over SSH: nothing is rsynced, and `.git/` is never copied. That is a deliberate choice -- copying `.git/` is what makes a sync tool able to destroy work (a `--delete` that outruns a push, packed-refs drift, an inherited origin URL), and none of those failure modes exist when git moves the refs itself.
 
 Requires on the host, once:
 
     git config receive.denyCurrentBranch updateInstead
 
-That makes a push to the checked-out branch update the host's working tree too, and
-refuses the push outright if that tree is dirty. Two caveats it does NOT cover are
-handled here by `preflight_remote`; see the comment there.
+That makes a push to the checked-out branch update the host's working tree too, and refuses the push outright if that tree is dirty. Two caveats it does NOT cover are handled here by `preflight_remote`; see the comment there.
 
 Usage:
     git-relay <target>              run the sync
@@ -57,9 +45,7 @@ else:
 # Logging
 # --------------------------------------------------------------------------------
 
-# Colour only when stdout is a terminal. A relay is typically driven by a scheduler or
-# a wrapper script that captures the output, and escape codes in a captured log are
-# noise a reader has to filter out by hand.
+# Colour only when stdout is a terminal. A relay is typically driven by a scheduler or a wrapper script that captures the output, and escape codes in a captured log are noise a reader has to filter out by hand.
 _TTY = sys.stdout.isatty()
 _C = {
     "red": "\033[0;31m",
@@ -100,9 +86,7 @@ class Abort(Exception):
 def config_dir() -> Path:
     """Config lives outside the checkout on purpose.
 
-    Keeping targets inside the cloned repo meant `git clean -xdf` could delete them
-    and every `git pull` of the tool touched user data. GIT_RELAY_CONFIG_DIR exists
-    for tests and for pointing the directory at a backed-up location.
+    Keeping targets inside the cloned repo meant `git clean -xdf` could delete them and every `git pull` of the tool touched user data. GIT_RELAY_CONFIG_DIR exists for tests and for pointing the directory at a backed-up location.
     """
     if env := os.environ.get("GIT_RELAY_CONFIG_DIR"):
         return Path(env).expanduser()
@@ -123,8 +107,7 @@ class Target:
 
     @property
     def remote_url(self) -> str:
-        # scp-style rather than ssh:// because it needs no escaping for absolute
-        # paths and is what a user would type by hand.
+        # scp-style rather than ssh:// because it needs no escaping for absolute paths and is what a user would type by hand.
         return f"{self.remote_user}@{self.remote_host}:{self.remote_path}"
 
 
@@ -167,8 +150,7 @@ def load_target(name: str, explicit: Path | None = None) -> Target:
             raise Abort(f"{label} does not exist: {key}")
     if not target.local_path.is_dir():
         raise Abort(f"local.path does not exist: {target.local_path}")
-    # A gitlink file means the clone is a submodule of something. The host would then
-    # receive a path that does not resolve there; refuse rather than half-work.
+    # A gitlink file means the clone is a submodule of something. The host would then receive a path that does not resolve there; refuse rather than half-work.
     dot_git = target.local_path / ".git"
     if not dot_git.is_dir():
         raise Abort(
@@ -185,19 +167,14 @@ def load_target(name: str, explicit: Path | None = None) -> Target:
 class TargetLock:
     """Advisory lock so two runs cannot race the same target.
 
-    Held on a file descriptor rather than on the file's existence: the kernel drops
-    it when the process dies however it dies, so there is no stale-lock state for a
-    user to clean up by hand, and no auto-delete that would mask a real double run.
+    Held on a file descriptor rather than on the file's existence: the kernel drops it when the process dies however it dies, so there is no stale-lock state for a user to clean up by hand, and no auto-delete that would mask a real double run.
     """
 
     def __init__(self, name: str) -> None:
         base = Path(
             os.environ.get("XDG_RUNTIME_DIR") or os.environ.get("TEMP") or "/tmp"
         )
-        # The name must be the same for every process of one user, or each process
-        # locks a file of its own. Windows has no uid, and the pid that stood in for it
-        # did exactly that: two relays for one target ran at once. The user name is the
-        # stable identity there; POSIX keeps the uid, which an environment cannot fake.
+        # The name must be the same for every process of one user, or each process locks a file of its own. Windows has no uid, and the pid that stood in for it did exactly that: two relays for one target ran at once. The user name is the stable identity there; POSIX keeps the uid, which an environment cannot fake.
         owner = getpass.getuser() if sys.platform == "win32" else os.getuid()
         self.path = base / f"git-relay-{name}.{owner}.lock"
         self._fd: int | None = None
@@ -235,13 +212,7 @@ class TargetLock:
 def _ssh_command(key: Path) -> str:
     """GIT_SSH_COMMAND for one hop.
 
-    IdentitiesOnly stops ssh-agent from offering an unrelated key first and burning
-    the server's auth attempts. ConnectTimeout matters because a relayed host is by
-    definition reachable only over some constrained path -- a VPN, a tunnel, a jump
-    box -- and when that path drops, ssh's default is to hang rather than fail, which
-    turns a scheduled run into one that never returns. The key is rendered with
-    forward slashes so the same string works when Windows git invokes Windows ssh (a
-    backslash there is an escape character, not a separator).
+    IdentitiesOnly stops ssh-agent from offering an unrelated key first and burning the server's auth attempts. ConnectTimeout matters because a relayed host is by definition reachable only over some constrained path -- a VPN, a tunnel, a jump box -- and when that path drops, ssh's default is to hang rather than fail, which turns a scheduled run into one that never returns. The key is rendered with forward slashes so the same string works when Windows git invokes Windows ssh (a backslash there is an escape character, not a separator).
     """
     return (
         f'ssh -i "{key.as_posix()}" -o IdentitiesOnly=yes '
@@ -255,9 +226,7 @@ def git(repo: Path, *args: str, key: Path | None = None, check: bool = True) -> 
         env["GIT_SSH_COMMAND"] = _ssh_command(key)
     # Never let a pager or a credential prompt block a non-interactive run.
     env["GIT_TERMINAL_PROMPT"] = "0"
-    # UTF-8 explicitly, not text=True: git writes commit messages as UTF-8, and the
-    # locale code page (cp1252 on Windows) has no mapping for some of those bytes, so
-    # an emoji in a commit subject crashed `log --oneline` with UnicodeDecodeError.
+    # UTF-8 explicitly, not text=True: git writes commit messages as UTF-8, and the locale code page (cp1252 on Windows) has no mapping for some of those bytes, so an emoji in a commit subject crashed `log --oneline` with UnicodeDecodeError.
     proc = subprocess.run(
         ["git", "-C", str(repo), "--no-pager", *args],
         capture_output=True,
@@ -272,18 +241,14 @@ def git(repo: Path, *args: str, key: Path | None = None, check: bool = True) -> 
 
 
 def ref_exists(repo: Path, ref: str) -> bool:
-    # rev-parse --verify --quiet prints the sha on success and nothing on failure,
-    # which makes the empty string the only reliable "absent" signal. show-ref
-    # --quiet prints nothing either way and cannot be read this way at all.
+    # rev-parse --verify --quiet prints the sha on success and nothing on failure, which makes the empty string the only reliable "absent" signal. show-ref --quiet prints nothing either way and cannot be read this way at all.
     return git(repo, "rev-parse", "--verify", "--quiet", ref, check=False) != ""
 
 
 def detect_branch(repo: Path) -> str:
     """Prefer origin/HEAD, because that is the branch origin itself calls default.
 
-    The main-before-master fallback only matters for a clone that never had
-    origin/HEAD set; the order is arbitrary there, which is why [sync] branch exists
-    for anyone who cannot rely on the guess.
+    The main-before-master fallback only matters for a clone that never had origin/HEAD set; the order is arbitrary there, which is why [sync] branch exists for anyone who cannot rely on the guess.
     """
     head = git(
         repo,
@@ -321,10 +286,7 @@ def untracked(repo: Path) -> list[str]:
 def rebase_state_dir(repo: Path) -> Path | None:
     """The directory git keeps a paused rebase in, or None if none is paused.
 
-    Both names have to be tried: `rebase-merge` is what the default merge backend
-    leaves behind, `rebase-apply` what `--apply` and `git am` use. Asking git for the
-    paths rather than hardcoding `.git/...` is what keeps this working in a worktree
-    or a repo whose git dir lives elsewhere.
+    Both names have to be tried: `rebase-merge` is what the default merge backend leaves behind, `rebase-apply` what `--apply` and `git am` use. Asking git for the paths rather than hardcoding `.git/...` is what keeps this working in a worktree or a repo whose git dir lives elsewhere.
     """
     for name in ("rebase-merge", "rebase-apply"):
         path = repo / git(repo, "rev-parse", "--git-path", name)
@@ -335,13 +297,7 @@ def rebase_state_dir(repo: Path) -> Path | None:
 
 def preflight_local(t: Target) -> str:
     """The workstation clone must be clean and must know where origin's branch is."""
-    # Before the dirty check, not after: a conflict in step 1 or 2 of the previous run
-    # leaves the clone mid-rebase, and both signals read below are misleading there. A
-    # conflicted file reports as `UU`, so the dirty branch fires and tells the user to
-    # "commit or discard" -- which mid-rebase means committing a file that still holds
-    # conflict markers. HEAD is also detached onto the commit being replayed, so even
-    # past that check the next message would name the wrong problem. Measured: both
-    # were reproduced against real repos before this guard was written.
+    # Before the dirty check, not after: a conflict in step 1 or 2 of the previous run leaves the clone mid-rebase, and both signals read below are misleading there. A conflicted file reports as `UU`, so the dirty branch fires and tells the user to "commit or discard" -- which mid-rebase means committing a file that still holds conflict markers. HEAD is also detached onto the commit being replayed, so even past that check the next message would name the wrong problem. Measured: both were reproduced against real repos before this guard was written.
     if state := rebase_state_dir(t.local_path):
         raise Abort(
             f"A rebase is in progress in {t.local_path} (usually a previous run that "
@@ -366,10 +322,7 @@ def preflight_local(t: Target) -> str:
         raise Abort(
             f"The local clone is on '{current or 'a detached HEAD'}', expected '{branch}'"
         )
-    # Without the remote-tracking ref every `origin/<branch>..HEAD` range below errors
-    # out. That is survivable here, but the message would be a raw git error about an
-    # unknown revision rather than the actual problem, which is a clone that has never
-    # fetched. Name it instead.
+    # Without the remote-tracking ref every `origin/<branch>..HEAD` range below errors out. That is survivable here, but the message would be a raw git error about an unknown revision rather than the actual problem, which is a clone that has never fetched. Name it instead.
     if not ref_exists(t.local_path, f"refs/remotes/origin/{branch}"):
         raise Abort(
             f"origin/{branch} does not exist in {t.local_path} -- run `git fetch origin` there first"
@@ -380,11 +333,7 @@ def preflight_local(t: Target) -> str:
 def _check_update_instead(t: Target) -> None:
     """Confirm the host will actually accept a push to its checked-out branch.
 
-    Worth a separate round trip because `git push --dry-run` does not catch this:
-    with receive.denyCurrentBranch left at its default, --dry-run reports the push as
-    successful and the real push is then refused by the host. Measured, not assumed.
-    A dry run that says "fine" and a real run that fails is the one thing a tool like
-    this must never do, so the setting is read directly.
+    Worth a separate round trip because `git push --dry-run` does not catch this: with receive.denyCurrentBranch left at its default, --dry-run reports the push as successful and the real push is then refused by the host. Measured, not assumed. A dry run that says "fine" and a real run that fails is the one thing a tool like this must never do, so the setting is read directly.
     """
     proc = subprocess.run(
         [
@@ -404,8 +353,7 @@ def _check_update_instead(t: Target) -> None:
         encoding="utf-8",
         check=False,
     )
-    # `config --get` exits 1 for an unset key, which is not an error worth reporting
-    # as one; only the value matters.
+    # `config --get` exits 1 for an unset key, which is not an error worth reporting as one; only the value matters.
     value = proc.stdout.strip()
     if value != "updateInstead":
         raise Abort(
@@ -418,12 +366,7 @@ def _check_update_instead(t: Target) -> None:
 def preflight_remote(t: Target, branch: str) -> None:
     """Verify the host has `branch` actually checked out.
 
-    This is the one thing `receive.denyCurrentBranch=updateInstead` does not give
-    us. It only engages when the pushed branch is the checked-out one; if the host
-    sits on a detached HEAD or on a different branch, the push still succeeds, the
-    ref moves, and the working tree silently stays behind -- the host reports itself
-    up to date while running the old code. Measured, not assumed: both cases were
-    reproduced before this guard was written.
+    This is the one thing `receive.denyCurrentBranch=updateInstead` does not give us. It only engages when the pushed branch is the checked-out one; if the host sits on a detached HEAD or on a different branch, the push still succeeds, the ref moves, and the working tree silently stays behind -- the host reports itself up to date while running the old code. Measured, not assumed: both cases were reproduced before this guard was written.
 
     `ls-remote --symref` answers it in one round trip and needs no shell on the host.
     """
@@ -435,10 +378,7 @@ def preflight_remote(t: Target, branch: str) -> None:
         "HEAD",
         key=t.remote_ssh_key,
     )
-    # `ls-remote <url> HEAD` matches every ref whose tail is HEAD, so a clone also
-    # answers with refs/remotes/origin/HEAD -- which carries a `ref:` line whatever
-    # state the working tree is in. Taking the first `ref:` line therefore reports a
-    # detached host as attached. Match on the described ref being exactly HEAD.
+    # `ls-remote <url> HEAD` matches every ref whose tail is HEAD, so a clone also answers with refs/remotes/origin/HEAD -- which carries a `ref:` line whatever state the working tree is in. Taking the first `ref:` line therefore reports a detached host as attached. Match on the described ref being exactly HEAD.
     symref = next(
         (
             line
@@ -467,9 +407,7 @@ def preflight_remote(t: Target, branch: str) -> None:
 def report_untracked(t: Target, local_untracked: list[str]) -> None:
     """Untracked files do not travel. Say so rather than let it be discovered later.
 
-    Not fatal: a scratch file on either side is normal. But the previous rsync-based
-    design moved these silently in one direction and deleted them in the other, so
-    the one thing worth guaranteeing is that they are never a surprise.
+    Not fatal: a scratch file on either side is normal. But the previous rsync-based design moved these silently in one direction and deleted them in the other, so the one thing worth guaranteeing is that they are never a surprise.
     """
     if local_untracked:
         warn(
