@@ -101,6 +101,10 @@ def world(tmp_path: Path):
     )
 
 
+# Kept from before `_local_url` replaces it, for the test that asserts the printed address.
+_REAL_REMOTE_URL = git_relay.Target.remote_url
+
+
 @pytest.fixture(autouse=True)
 def _local_url(monkeypatch):
     """Point the tool at local directories instead of scp-style URLs.
@@ -499,10 +503,24 @@ def test_an_interrupt_exits_130(configured, monkeypatch):
 def test_list_names_targets_and_exits_1_when_there_are_none(
     configured, tmp_path, monkeypatch, capsys
 ):
+    monkeypatch.setattr(git_relay.Target, "remote_url", _REAL_REMOTE_URL)
     assert git_relay.main(["--list"]) == 0
-    assert "  t" in capsys.readouterr().out.splitlines()
+    ws, host = configured.ws.as_posix(), configured.host.as_posix()
+    listed = capsys.readouterr().out.splitlines()
+    assert f"  t  ignored@ignored:{host} -> {ws}" in listed
     monkeypatch.setenv("GIT_RELAY_CONFIG_DIR", str(tmp_path / "empty"))
     assert git_relay.main(["--list"]) == 1
+
+
+@pytest.mark.parametrize("content", [b"[remote", b'[remote]\nhost = "\xff"\n'])
+def test_list_reports_a_broken_target_and_goes_on(
+    configured, tmp_path, capsys, content
+):
+    (tmp_path / "cfg" / "broken.toml").write_bytes(content)
+    assert git_relay.main(["--list"]) == 0
+    _, broken, good = capsys.readouterr().out.splitlines()
+    assert broken.startswith("  broken  ERROR: ") and "invalid TOML" in broken
+    assert good.startswith("  t  ")
 
 
 # --------------------------------------------------------------------------------
