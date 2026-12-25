@@ -35,8 +35,11 @@ Changelog = "https://github.com/volkanncicek/git-relay/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
+    "prek>=0.5.7",
+    "pyright[nodejs]>=1.1.414",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+    # A ty minor release may add type errors (https://docs.astral.sh/ty/reference/versioning/), so it is pinned to its minor and runs beside pyright rather than instead of it.
     "ty~=1.5.0",
 ]
 
@@ -56,7 +59,9 @@ ignore = [
     "PLR2004",  # Magic values. A literal read in place beats a constant read somewhere else.
 ]
 
-[tool.pytest.ini_options]
+[tool.pytest]
 testpaths = ["tests"]
-# `--strict-config` turns a typo in this very table into an error instead of a silently ignored setting.
-addopts = "-q --strict-markers --strict-config"
+addopts = ["-q"]
+strict_markers = true
+# `strict_config` turns a typo in this very table into an error instead of a silently ignored setting.
+strict_config = true

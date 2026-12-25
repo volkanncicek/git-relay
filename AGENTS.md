@@ -6,11 +6,12 @@ Both hops are plain git over SSH. `.git/` is never copied and nothing is rsynced
 
 ## Layout
 
-```
+```text
 git_relay.py            the whole tool, one module, no runtime dependencies
 tests/test_git_relay.py real git repos in tmp_path, no mocks
 examples/target.toml    the config template
-pyproject.toml          packaging, the dev tools (pytest, ruff, ty) and their config
+pyproject.toml          packaging, the dev tools (pytest, ruff, ty, pyright, prek) and their config
+.pre-commit-config.yaml the lint, format, secret, workflow and markdown checks, run by prek here and in CI
 .github/workflows/      ci.yml on every push and PR; release.yml turns a v* tag into a GitHub release
 CHANGELOG.md            the release notes; release.yml copies the tagged version's section
 ```
@@ -19,7 +20,7 @@ Config lives in `$XDG_CONFIG_HOME/git-relay/<target>.toml` (default `~/.config`)
 
 ```bash
 uv run pytest                    # all of it
-uv run ruff check . && uv run ruff format --check . && uv run ty check   # the rest of what CI runs
+uv run prek run --all-files && uv run ty check && uv run pyright   # the rest of what CI runs, except zizmor
 uv tool install .                # puts `git-relay` on PATH
 git-relay <target> --dry-run     # safe: fetches are real, nothing is pushed or rebased
 ```
@@ -51,7 +52,7 @@ Before changing the config schema, target naming, or output format: callers driv
 
 ## Releasing
 
-- **git-relay ships as GitHub releases only, never on PyPI.** PyPI refuses the name as too close to the unrelated `gitrelay` (its comparison ignores separators), so publishing would mean a different package name, and a single-file tool with no dependencies, whose one consumer runs the checkout with `uv run --project`, gains nothing from it. Install docs stay `uv tool install git+https://...`; do not propose PyPI or trusted publishing.
+- **git-relay ships as GitHub releases only, never on PyPI.** PyPI refuses the name as too close to the unrelated `gitrelay` (its comparison ignores separators), so publishing would mean a different package name and a single-file tool with no dependencies gains nothing from it. Install docs stay `uv tool install git+https://...`; do not propose PyPI or trusted publishing.
 - **`main` takes changes only through a pull request with green CI**: the ruleset's admin bypass is in `pull_request` mode, so never plan a direct push to `main`.
 
 ## Style
