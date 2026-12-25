@@ -27,9 +27,6 @@ Thumbs.db
 # JetBrains
 .idea/
 
-# Notes
-*.local.md
-
 # Claude Code
 .claude/settings.local.json
 .mcp.json
