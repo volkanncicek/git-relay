@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
 ### Fixed
 
 - **Merge commits are kept.** When the other side had new commits too, the rebase replayed a merge made on the host or the workstation as a straight line, and its shape was lost on origin.
@@ -48,7 +50,8 @@ First release.
 - **Local pre-flight.** Names a paused rebase instead of mistaking it for a dirty tree, refuses a dirty or detached clone, and lists untracked files that will not propagate.
 - **Per-target lock** held on a file descriptor, so a crashed run leaves nothing to clean up.
 
-[Unreleased]: https://github.com/volkanncicek/git-relay/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/volkanncicek/git-relay/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/volkanncicek/git-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/volkanncicek/git-relay/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/volkanncicek/git-relay/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/volkanncicek/git-relay/releases/tag/v0.1.0
