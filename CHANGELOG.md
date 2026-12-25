@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **Merge commits are kept.** When the other side had new commits too, the rebase replayed a merge made on the host or the workstation as a straight line, and its shape was lost on origin.
+- **The suggested `git config` command quotes the host path**, so it can be pasted when the path holds a space.
+
 ## [0.2.0] - 2026-12-25
 
 ### Changed

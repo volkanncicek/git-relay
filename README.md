@@ -65,7 +65,7 @@ Commits are yours to make. The tool never creates one, so nothing enters history
 
 **Edits made on the host are not collected.** Commit them on the host and they arrive on the next run. Leave them uncommitted and the run stops with git's own error, which is the safe outcome: the tool never discards work it did not create.
 
-**Local merge commits are flattened when the other side has moved.** Both hops rebase, so merge commits that are not on the other side yet are replayed as a straight line. The changes survive, the merge commits do not. Push a merge to origin yourself before the run if its shape matters.
+**A merge you resolved by hand may ask again.** Merge commits are kept when the other side has moved, but git makes each one anew during the rebase, so a conflict you resolved inside a merge stops the run and has to be resolved once more. [git rerere](https://git-scm.com/docs/git-rerere) can replay your earlier resolution.
 
 **One branch per target.** Add a second config file to relay a second branch.
 

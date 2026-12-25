@@ -341,6 +341,21 @@ def test_host_and_origin_both_ahead_converge(world, tmp_path):
     assert run(world.host, "status", "--porcelain") == ""
 
 
+def test_merge_commits_survive_the_rebase(world, tmp_path):
+    """A plain rebase replays only the ordinary commits, so a merge made on either side reached origin as a straight line whenever the other side had moved."""
+    for repo, side in ((world.host, "h"), (world.ws, "w")):
+        run(repo, "checkout", "-q", "-b", f"feature-{side}")
+        commit(repo, f"{side}.txt")
+        run(repo, "checkout", "-q", "master")
+        run(repo, "merge", "-q", "--no-ff", "-m", f"merge {side}", f"feature-{side}")
+    _commit_on_origin(world, tmp_path, "o.txt")
+    git_relay.sync(world.target, dry_run=False)
+    merges = run(world.origin, "log", "--merges", "--format=%s", "master").splitlines()
+    assert sorted(merges) == ["merge h", "merge w"]
+    assert len(_tips(world)) == 1
+    assert {"h.txt", "w.txt", "o.txt"} <= {p.name for p in world.host.iterdir()}
+
+
 def test_a_host_commit_made_during_the_run_is_not_overwritten(
     world, tmp_path, monkeypatch
 ):

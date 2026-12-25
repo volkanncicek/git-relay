@@ -279,6 +279,11 @@ def commits_between(repo: Path, base: str, *tips: str) -> list[str]:
     return [line for line in out.splitlines() if line]
 
 
+def rebase(t: Target, onto: str) -> None:
+    # Without --rebase-merges git replays only the ordinary commits and a merge made on either side vanishes from the history, silently, as soon as the other side has moved.
+    git(t.local_path, "rebase", "--rebase-merges", onto, key=t.git_ssh_key)
+
+
 def already_taken_in(repo: Path, tip: str, taken_ref: str) -> bool:
     """Whether HEAD already carries the host's commits under new hashes.
 
@@ -384,7 +389,7 @@ def _check_update_instead(t: Target) -> None:
         raise Abort(
             f"The host has receive.denyCurrentBranch={value or 'unset'}. A push would be "
             "refused and its working tree would never update. Run this once on the host:\n"
-            f"    git -C {t.remote_path} config receive.denyCurrentBranch updateInstead"
+            f"    git -C {shlex.quote(t.remote_path)} config receive.denyCurrentBranch updateInstead"
         )
 
 
@@ -465,7 +470,7 @@ def _take_in_host(t: Target, branch: str, dry_run: bool) -> str:
         if dry_run:
             warn("would rebase onto the host's commits")
         else:
-            git(t.local_path, "rebase", host_tip)
+            rebase(t, host_tip)
     else:
         info("Host has nothing new")
     if not dry_run:
@@ -495,7 +500,7 @@ def sync(t: Target, dry_run: bool) -> None:
         if dry_run:
             warn(f"would rebase onto origin/{branch}")
         else:
-            git(t.local_path, "rebase", f"origin/{branch}", key=t.git_ssh_key)
+            rebase(t, f"origin/{branch}")
     else:
         info(f"Already up to date with origin/{branch}")
 
