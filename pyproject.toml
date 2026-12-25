@@ -37,7 +37,7 @@ Changelog = "https://github.com/volkanncicek/git-relay/blob/main/CHANGELOG.md"
 dev = [
     "pytest>=9.1.1",
     "ruff>=0.17.1",
-    "ty>=0.0.90",
+    "ty~=1.5.0",
 ]
 
 [build-system]
