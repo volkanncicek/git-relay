@@ -65,6 +65,8 @@ Commits are yours to make. The tool never creates one, so nothing enters history
 
 **Edits made on the host are not collected.** Commit them on the host and they arrive on the next run. Leave them uncommitted and the run stops with git's own error, which is the safe outcome: the tool never discards work it did not create.
 
+**Local merge commits are flattened when the other side has moved.** Both hops rebase, so merge commits that are not on the other side yet are replayed as a straight line. The changes survive, the merge commits do not. Push a merge to origin yourself before the run if its shape matters.
+
 **One branch per target.** Add a second config file to relay a second branch.
 
 ---

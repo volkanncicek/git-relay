@@ -163,6 +163,18 @@ def test_update_instead_must_be_set_on_the_host(
         _REAL_UPDATE_INSTEAD_CHECK(world.target)
 
 
+def test_an_unreachable_host_is_not_reported_as_a_missing_setting(world, monkeypatch):
+    """ssh exits 255 with nothing on stdout, which read as an unset key: a dropped VPN told the user to reconfigure a host that was set up correctly."""
+    monkeypatch.setattr(
+        git_relay.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 255, "", "Connection timed out"),
+    )
+    with pytest.raises(git_relay.Abort, match="Connection timed out") as exc:
+        _REAL_UPDATE_INSTEAD_CHECK(world.target)
+    assert "config receive.denyCurrentBranch" not in str(exc.value)
+
+
 def test_dry_run_would_have_missed_a_refusing_host(world):
     """The reason the check above exists, asserted against real git: a host left at the default accepts --dry-run and refuses the real push."""
     run(world.host, "config", "--unset", "receive.denyCurrentBranch")
@@ -435,6 +447,19 @@ def test_dry_run_changes_nothing(world):
     assert run(world.host, "rev-parse", "origin/master") == before_host_tracking
 
 
+def test_dry_run_passes_when_every_side_has_new_commits(world, tmp_path, capsys):
+    """Nothing is rebased in a dry run, so pushing HEAD as it stands was refused as a non-fast-forward and the dry run failed where the real run goes through."""
+    commit(world.host, "h.txt")
+    commit(world.ws, "w.txt")
+    _commit_on_origin(world, tmp_path, "o.txt")
+    before = _tips(world)
+    git_relay.sync(world.target, dry_run=True)
+    assert "would push 2 commit(s) to origin" in capsys.readouterr().err
+    assert _tips(world) == before
+    git_relay.sync(world.target, dry_run=False)
+    assert len(_tips(world)) == 1
+
+
 # --------------------------------------------------------------------------------
 # Config + migration
 # --------------------------------------------------------------------------------
@@ -449,6 +474,27 @@ def test_missing_required_key_names_the_key(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_RELAY_CONFIG_DIR", str(tmp_path))
     (tmp_path / "x.toml").write_text('[remote]\nhost = "h"\n', encoding="utf-8")
     with pytest.raises(git_relay.Abort, match=r"\[remote\] user"):
+        git_relay.load_target("x")
+
+
+@pytest.mark.parametrize(
+    "broken, match",
+    [
+        ('remote = "h"\n', r"\[remote\] host"),
+        ("[sync]\nbranch = 5\n", r"\[sync\] branch"),
+        ('sync = "main"\n', r"\[sync\] branch"),
+    ],
+)
+def test_a_value_of_the_wrong_type_names_the_key(tmp_path, monkeypatch, broken, match):
+    """These were a TypeError traceback, or a number that travelled on into git's arguments."""
+    monkeypatch.setenv("GIT_RELAY_CONFIG_DIR", str(tmp_path))
+    tables = (
+        '[remote]\nhost = "h"\nuser = "u"\npath = "/p"\nssh_key = "k"\n'
+        '[local]\npath = "p"\ngit_ssh_key = "k"\n'
+    )
+    text = broken if broken.startswith("remote") else f"{broken}{tables}"
+    (tmp_path / "x.toml").write_text(text, encoding="utf-8")
+    with pytest.raises(git_relay.Abort, match=match):
         git_relay.load_target("x")
 
 

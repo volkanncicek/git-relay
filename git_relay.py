@@ -114,7 +114,10 @@ class Target:
 def _require(table: dict, section: str, key: str, path: Path) -> str:
     try:
         value = table[section][key]
-    except KeyError:
+    except (
+        KeyError,
+        TypeError,
+    ):  # TypeError: the section is a plain value, not a table
         raise Abort(f"{path}: missing required key [{section}] {key}") from None
     if not isinstance(value, str) or not value.strip():
         raise Abort(f"{path}: [{section}] {key} must be a non-empty string")
@@ -131,6 +134,9 @@ def load_target(name: str, explicit: Path | None = None) -> Target:
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise Abort(f"{path}: invalid TOML -- {exc}") from exc
 
+    sync_table = data.get("sync", {})
+    detect = isinstance(sync_table, dict) and not sync_table.get("branch")
+
     target = Target(
         name=name,
         remote_host=_require(data, "remote", "host", path),
@@ -139,7 +145,7 @@ def load_target(name: str, explicit: Path | None = None) -> Target:
         remote_ssh_key=Path(_require(data, "remote", "ssh_key", path)).expanduser(),
         local_path=Path(_require(data, "local", "path", path)).expanduser(),
         git_ssh_key=Path(_require(data, "local", "git_ssh_key", path)).expanduser(),
-        branch=data.get("sync", {}).get("branch"),
+        branch=None if detect else _require(data, "sync", "branch", path),
     )
 
     for label, key in (
@@ -268,8 +274,8 @@ def detect_branch(repo: Path) -> str:
     )
 
 
-def commits_between(repo: Path, base: str, tip: str) -> list[str]:
-    out = git(repo, "log", "--oneline", f"{base}..{tip}")
+def commits_between(repo: Path, base: str, *tips: str) -> list[str]:
+    out = git(repo, "log", "--oneline", f"^{base}", *tips)
     return [line for line in out.splitlines() if line]
 
 
@@ -366,6 +372,12 @@ def _check_update_instead(t: Target) -> None:
         encoding="utf-8",
         check=False,
     )
+    # Anything but 0 or 1 means the question was never answered: ssh itself exits 255, git 128. Reading the empty output as an unset key told the user to reconfigure a host that was only unreachable.
+    if proc.returncode not in (0, 1):
+        raise Abort(
+            f"Could not read receive.denyCurrentBranch on the host (exit {proc.returncode}):\n"
+            + proc.stderr.strip()
+        )
     # `config --get` exits 1 for an unset key, which is not an error worth reporting as one; only the value matters.
     value = proc.stdout.strip()
     if value != "updateInstead":
@@ -488,8 +500,12 @@ def sync(t: Target, dry_run: bool) -> None:
         info(f"Already up to date with origin/{branch}")
 
     # 3. Publish. Origin first: it is the canonical copy, and if the push to the host fails the work is still safe somewhere other than this workstation.
-    outgoing = commits_between(t.local_path, f"origin/{branch}", "HEAD")
-    if outgoing:
+    #    A dry run has rebased nothing, so the host's commits are counted from its own tip, and once origin has moved HEAD is not what a real run would push: git refuses it as a non-fast-forward, which failed the dry run where the real run goes through.
+    tips = ["HEAD", host_tip] if dry_run else ["HEAD"]
+    outgoing = commits_between(t.local_path, f"origin/{branch}", *tips)
+    if outgoing and dry_run and from_origin:
+        warn(f"would push {len(outgoing)} commit(s) to origin after the rebase")
+    elif outgoing:
         info(f"Pushing {len(outgoing)} commit(s) to origin")
         args = ["push", "origin", f"HEAD:{branch}"] + (["--dry-run"] if dry_run else [])
         git(t.local_path, *args, key=t.git_ssh_key)
