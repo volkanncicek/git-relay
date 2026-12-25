@@ -53,7 +53,7 @@ Each run does:
 2. **Remote pre-flight.** Refuse unless the host has the right branch checked out. ([Why this matters.](#why-the-remote-pre-flight-exists))
 3. **Fetch from the host**, and rebase onto anything committed there.
 4. **Fetch from origin**, and rebase onto it.
-5. **Push to origin**, then **push to the host**. The host never fetches from origin, so the same push also moves the host's `origin/<branch>` to match, keeping its `git status` from counting itself ahead of a stale origin.
+5. **Push to origin**, then **push to the host**. The host never fetches from origin, so the same push also moves the host's `origin/<branch>` to match, keeping its `git status` from counting itself ahead of a stale origin. When the host and origin both had new commits, the host's are rebased onto origin's and so get new hashes; the push then replaces the host's branch, but only if it is still at the commit fetched in step 3.
 
 Commits are yours to make. The tool never creates one, so nothing enters history that you did not write.
 
@@ -80,7 +80,7 @@ git status                    # the conflicted files, marked UU
 $EDITOR <file>                # resolve, removing the <<<<<<< markers
 git add <file>                # do not commit
 git rebase --continue         # repeat if more commits conflict
-git-relay <name>              # re-run; it starts over from a clean tree
+git-relay <name>              # re-run; it carries on with your resolution
 ```
 
 `git rebase --abort` gets you back to where the run started, at the cost of re-fetching the host's commits next time.

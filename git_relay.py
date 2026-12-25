@@ -273,6 +273,19 @@ def commits_between(repo: Path, base: str, tip: str) -> list[str]:
     return [line for line in out.splitlines() if line]
 
 
+def already_taken_in(repo: Path, tip: str, taken_ref: str) -> bool:
+    """Whether HEAD already carries the host's commits under new hashes.
+
+    True after a conflict with origin: the run took the host's commits in, stopped, and the user finished the rebase, but the host still holds the originals. Rebasing onto those again would stop on the conflict that was just resolved. Neither test is enough alone. The remembered tip does not notice a reset that threw the commits away since, and author, date and subject, which a rebase keeps even through a resolution, do not notice an amend on the host. Each gap was reproduced in a test, because a wrong yes here lets the push replace a commit that is not in HEAD. What remains is an unrelated commit with the same author, second and subject; even then the remembered ref still holds the host's original.
+    """
+    if git(repo, "rev-parse", "--verify", "--quiet", taken_ref, check=False) != tip:
+        return False
+    identity = ("log", "--no-merges", "--format=%an%x00%ae%x00%at%x00%s")
+    theirs = git(repo, *identity, f"HEAD..{tip}").splitlines()
+    ours = git(repo, *identity, f"{tip}..HEAD").splitlines()
+    return set(theirs) <= set(ours)
+
+
 def untracked(repo: Path) -> list[str]:
     out = git(repo, "status", "--porcelain", "--untracked-files=all")
     return [line[3:] for line in out.splitlines() if line.startswith("??")]
@@ -424,6 +437,30 @@ def report_untracked(t: Target, local_untracked: list[str]) -> None:
 # --------------------------------------------------------------------------------
 
 
+def _take_in_host(t: Target, branch: str, dry_run: bool) -> str:
+    """Fetch the host's commits, rebase onto them, and return the tip that was fetched."""
+    info("Fetching from the host")
+    git(t.local_path, "fetch", t.remote_url, branch, key=t.remote_ssh_key)
+    host_tip = git(t.local_path, "rev-parse", "FETCH_HEAD")
+    taken_ref = f"refs/git-relay/host/{branch}"
+    from_host = commits_between(t.local_path, "HEAD", host_tip)
+    if from_host and already_taken_in(t.local_path, host_tip, taken_ref):
+        info("The host's commits are already here, rebased")
+    elif from_host:
+        info(f"{len(from_host)} commit(s) on the host not here:")
+        for line in from_host:
+            info(f"    {line}")
+        if dry_run:
+            warn("would rebase onto the host's commits")
+        else:
+            git(t.local_path, "rebase", host_tip)
+    else:
+        info("Host has nothing new")
+    if not dry_run:
+        git(t.local_path, "update-ref", taken_ref, host_tip)
+    return host_tip
+
+
 def sync(t: Target, dry_run: bool) -> None:
     info(f"Target: {t.name} (host={t.remote_host}, path={t.remote_path})")
     if dry_run:
@@ -434,21 +471,8 @@ def sync(t: Target, dry_run: bool) -> None:
     preflight_remote(t, branch)
     report_untracked(t, untracked(t.local_path))
 
-    # 1. Anything committed on the host comes in first, so the rebase onto origin
-    #    below carries it along and a single push publishes both sides' work.
-    info("Fetching from the host")
-    git(t.local_path, "fetch", t.remote_url, branch, key=t.remote_ssh_key)
-    from_host = commits_between(t.local_path, "HEAD", "FETCH_HEAD")
-    if from_host:
-        info(f"{len(from_host)} commit(s) on the host not here:")
-        for line in from_host:
-            info(f"    {line}")
-        if dry_run:
-            warn("would rebase onto the host's commits")
-        else:
-            git(t.local_path, "rebase", "FETCH_HEAD")
-    else:
-        info("Host has nothing new")
+    # 1. Anything committed on the host comes in first, so the rebase onto origin below carries it along and a single push publishes both sides' work.
+    host_tip = _take_in_host(t, branch, dry_run)
 
     # 2. Origin.
     info("Fetching from origin")
@@ -463,8 +487,7 @@ def sync(t: Target, dry_run: bool) -> None:
     else:
         info(f"Already up to date with origin/{branch}")
 
-    # 3. Publish. Origin first: it is the canonical copy, and if the push to the host
-    #    fails the work is still safe somewhere other than this workstation.
+    # 3. Publish. Origin first: it is the canonical copy, and if the push to the host fails the work is still safe somewhere other than this workstation.
     outgoing = commits_between(t.local_path, f"origin/{branch}", "HEAD")
     if outgoing:
         info(f"Pushing {len(outgoing)} commit(s) to origin")
@@ -473,16 +496,18 @@ def sync(t: Target, dry_run: bool) -> None:
     else:
         info("Nothing to push to origin")
 
-    # 4. Host. Always attempted, even with nothing outgoing: the host may be behind
-    #    because a previous run stopped here. The host never fetches from origin, so its
-    #    origin/<branch> is set from ours too; otherwise `git status` there reports it
-    #    ever further ahead of the day it was cloned. Forced, as a fetch refspec would be:
-    #    it mirrors origin, and an origin rewritten under it must not stop the run.
+    # 4. Host. Always attempted, even with nothing outgoing: the host may be behind because a previous run stopped here. The host never fetches from origin, so its origin/<branch> is set from ours too; otherwise `git status` there reports it ever further ahead of the day it was cloned. Forced, as a fetch refspec would be: it mirrors origin, and an origin rewritten under it must not stop the run.
+    #
+    #    The branch itself needs the lease. When origin moved too, step 2 gave the host's commits new hashes, so a plain push is refused as a non-fast-forward, and so is every later one, with origin already updated. The lease names the tip fetched in step 1, whose commits are all in HEAD by now: only that tip can be replaced, and a commit made on the host since then refuses the push.
     info("Pushing to the host")
     tracking = f"refs/remotes/origin/{branch}"
-    args = ["push", t.remote_url, f"HEAD:{branch}", f"+{tracking}:{tracking}"] + (
-        ["--dry-run"] if dry_run else []
-    )
+    args = [
+        "push",
+        f"--force-with-lease=refs/heads/{branch}:{host_tip}",
+        t.remote_url,
+        f"HEAD:refs/heads/{branch}",
+        f"+{tracking}:{tracking}",
+    ] + (["--dry-run"] if dry_run else [])
     git(t.local_path, *args, key=t.remote_ssh_key)
 
     ok(f"{'Dry run finished' if dry_run else 'Sync completed'} for {t.name}")
