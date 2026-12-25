@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Changed
 
 - **`--list` shows where each target relays.** Every line is now `name  user@host:path -> local path` instead of the name alone, so a script that read the whole line as the name has to take its first word. A target whose file cannot be loaded gets `name  ERROR: reason` on its own line and the rest are still listed.
@@ -41,6 +43,7 @@ First release.
 - **Local pre-flight.** Names a paused rebase instead of mistaking it for a dirty tree, refuses a dirty or detached clone, and lists untracked files that will not propagate.
 - **Per-target lock** held on a file descriptor, so a crashed run leaves nothing to clean up.
 
-[Unreleased]: https://github.com/volkanncicek/git-relay/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/volkanncicek/git-relay/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/volkanncicek/git-relay/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/volkanncicek/git-relay/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/volkanncicek/git-relay/releases/tag/v0.1.0
