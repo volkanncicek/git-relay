@@ -2,7 +2,7 @@
 
 Two-way (bidirectional) git sync for a **server that cannot reach your git remote**, relayed through your workstation.
 
-```
+```text
 host (no route to origin)  <-->  workstation clone  <-->  origin
 ```
 
@@ -97,7 +97,6 @@ Concretely, and measured rather than argued: under that approach a file you had 
 
 Moving both hops to git removes the category rather than guarding it. Git updates refs atomically, refuses non-fast-forwards, and leaves untracked files alone. It also means no rsync dependency, which is what would otherwise stop the tool running on Windows without WSL.
 
-
 ## Why the remote pre-flight exists
 
 `receive.denyCurrentBranch=updateInstead` only engages when the branch you push **is** the one the host has checked out. If the host sits on a detached HEAD, or on a different branch, the push still succeeds, the ref still moves, and the working tree silently stays behind. The host then reports itself up to date while running the old code.
@@ -107,7 +106,7 @@ That is the worst kind of failure for a deployment target, so the tool reads the
 ## How it compares
 
 | | scope |
-|---|---|
+| --- | --- |
 | **git-relay** | host **cannot** reach origin; workstation relays both hops |
 | [kubernetes/git-sync](https://github.com/kubernetes/git-sync) | one-way, upstream to a pod; sidecar, not a CLI |
 | [simonthum/git-sync](https://github.com/simonthum/git-sync) | one repo on one machine, against its own origin |
