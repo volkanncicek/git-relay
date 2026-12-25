@@ -4,7 +4,7 @@
 
 Report privately through GitHub: **[Security → Report a vulnerability](https://github.com/volkanncicek/git-relay/security/advisories/new)**. Please do not open a public issue for a security problem.
 
-This is a small single-maintainer project. Expect an acknowledgement within a week, and a fix released as a new version once the problem is confirmed.
+This is a small single-maintainer project. Expect an acknowledgement within a week, and a fix released as a new version once the problem is confirmed. The advisory is published with the fix; if no fix has shipped 90 days after your report, you are free to disclose it yourself.
 
 ## What the tool touches
 
